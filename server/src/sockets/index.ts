@@ -7,12 +7,15 @@ import { prisma } from "../db.js";
 import { COOKIE_NAME } from "../middleware/auth.js";
 import { getSession } from "../services/auth.service.js";
 import { logger } from "../utils/logger.js";
+import { addStroke, clearBoard, dropRoom, getBoard, undoLast } from "./store.js";
+import type { Stroke } from "./store.js";
 
 const roomId = z.string().uuid();
 const joinSchema = z.strictObject({ roomId });
 const coord = z.number().min(0).max(1); // koordinatlar 0-1 arası (ekran boyutundan bağımsız)
 const strokeSchema = z.strictObject({
   roomId,
+  group: z.string().uuid(), // istemcinin bir çizim hareketi için ürettiği kimlik (geri alma için)
   stroke: z.strictObject({
     tool: z.enum(["pen", "eraser"]),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -26,37 +29,6 @@ const MAX_SOCKETS_PER_USER = 5;
 const MAX_POINTS_PER_ROOM = 100_000;
 const MAX_BOARDS = 200;
 const RECHECK_MS = Number(process.env.SOCKET_RECHECK_MS) || 30_000;
-
-type Stroke = {
-  id: string;
-  userId: string;
-  tool: "pen" | "eraser";
-  color: string;
-  size: number;
-  points: [number, number][];
-};
-
-// Geçici: tahtalar bellekte tutulur ve sınırlıdır (kalıcı kayıt sonraki adımda)
-const boards = new Map<string, { strokes: Stroke[]; points: number }>();
-
-function getBoard(id: string) {
-  let b = boards.get(id);
-  if (!b) {
-    if (boards.size >= MAX_BOARDS) boards.delete(boards.keys().next().value as string);
-    b = { strokes: [], points: 0 };
-    boards.set(id, b);
-  }
-  return b;
-}
-
-function addStroke(id: string, s: Stroke) {
-  const b = getBoard(id);
-  b.strokes.push(s);
-  b.points += s.points.length;
-  while (b.points > MAX_POINTS_PER_ROOM && b.strokes.length > 1) {
-    b.points -= b.strokes.shift()!.points.length;
-  }
-}
 
 function readCookie(header: string | undefined, name: string): string | null {
   if (!header) return null;
@@ -77,7 +49,7 @@ let ioRef: Server | null = null;
 
 // Oda silinince içindekileri çıkar ve tahtayı temizle
 export function closeRoomSockets(id: string) {
-  boards.delete(id);
+  dropRoom(id);
   ioRef?.in("room:" + id).emit("room:closed");
   ioRef?.in("room:" + id).socketsLeave("room:" + id);
 }
@@ -193,7 +165,8 @@ export function attachSockets(httpServer: HttpServer) {
       await socket.join("room:" + id);
       const users = await presence(id);
       socket.to("room:" + id).emit("presence", users);
-      reply({ ok: true, isOwner, users, strokes: getBoard(id).strokes });
+      const board = await getBoard(id);
+      reply({ ok: true, isOwner, users, strokes: board.strokes });
     });
 
     on("room:leave", joinSchema, async ({ roomId: id }, reply) => {
@@ -202,11 +175,11 @@ export function attachSockets(httpServer: HttpServer) {
       reply({ ok: true });
     });
 
-    on("stroke:add", strokeSchema, ({ roomId: id, stroke }, reply) => {
+    on("stroke:add", strokeSchema, async ({ roomId: id, group, stroke }, reply) => {
       if (!inRoom(id)) return reply({ ok: false, error: "Önce odaya katıl" });
       // Çizen kişi ve çizgi kimliği sunucuda atanır, istemci sahte değer gönderemez
-      const s: Stroke = { id: randomUUID(), userId: user.id, ...stroke };
-      addStroke(id, s);
+      const s: Stroke = { id: randomUUID(), group, userId: user.id, ...stroke };
+      addStroke(id, await getBoard(id), s);
       socket.to("room:" + id).emit("stroke:add", s);
       reply({ ok: true, id: s.id });
     });
@@ -216,12 +189,21 @@ export function attachSockets(httpServer: HttpServer) {
       socket.volatile.to("room:" + id).emit("cursor:move", { userId: user.id, username: user.username, x, y });
     });
 
-    on("board:clear", joinSchema, ({ roomId: id }, reply) => {
+    on("board:clear", joinSchema, async ({ roomId: id }, reply) => {
       if (!inRoom(id)) return reply({ ok: false, error: "Önce odaya katıl" });
       if (!socket.data.owner.get(id)) return reply({ ok: false, error: "Sadece oda sahibi temizleyebilir" });
-      boards.delete(id);
+      await clearBoard(id, await getBoard(id));
       io.to("room:" + id).emit("board:clear");
       reply({ ok: true });
+    });
+
+    // Geri al: sadece KENDİ son çizimini (tüm parçalarıyla) siler
+    on("stroke:undo", joinSchema, async ({ roomId: id }, reply) => {
+      if (!inRoom(id)) return reply({ ok: false, error: "Önce odaya katıl" });
+      const group = undoLast(await getBoard(id), user.id);
+      if (!group) return reply({ ok: true, undone: false });
+      io.to("room:" + id).emit("stroke:remove", { group, userId: user.id });
+      reply({ ok: true, undone: true });
     });
 
     socket.on("disconnect", async () => {

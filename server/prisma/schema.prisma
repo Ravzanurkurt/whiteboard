@@ -39,6 +39,7 @@ model Room {
   owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   passwordHash String?
   members      RoomMember[]
+  strokes      Stroke[]
   createdAt    DateTime @default(now())
 
   @@index([ownerId])
@@ -53,4 +54,21 @@ model RoomMember {
 
   @@id([roomId, userId])
   @@index([userId])
+}
+
+model Stroke {
+  id         String   @id
+  roomId     String
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  groupId    String
+  tool       String
+  color      String
+  size       Float
+  points     Json
+  pointCount Int
+  seq        Int
+  createdAt  DateTime @default(now())
+
+  @@index([roomId, seq])
 }

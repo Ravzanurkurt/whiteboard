@@ -50,6 +50,7 @@ const waitFor = (s, ev, ms = 2000) =>
     s.once(ev, (d) => { clearTimeout(t); res(d ?? true); });
   });
 
+const GID = "11111111-1111-4111-8111-111111111111";
 const stroke = (extra = {}) => ({ tool: "pen", color: "#ff0000", size: 4, points: [[0.1, 0.1], [0.2, 0.2]], ...extra });
 
 console.log("\nCanlı çizim güvenlik testleri başlıyor...\n");
@@ -87,22 +88,22 @@ check("Oda sahibi odaya girer ve sahip olduğunu görür", r.ok === true && r.is
 r = await emit(sA, "room:join", { roomId: "gecersiz" });
 check("Geçersiz oda kimliği reddedilir", r.ok === false);
 
-r = await emit(sA, "stroke:add", { roomId, stroke: stroke() });
+r = await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke() });
 check("Geçerli çizgi kabul edilir", r.ok === true, JSON.stringify(r));
 
-r = await emit(sA, "stroke:add", { roomId, stroke: stroke(), userId: "baskasi" });
+r = await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke(), userId: "baskasi" });
 check("Fazladan alan (sahte userId) reddedilir", r.ok === false);
 
-r = await emit(sA, "stroke:add", { roomId, stroke: stroke({ points: Array.from({ length: 301 }, () => [0.5, 0.5]) }) });
+r = await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke({ points: Array.from({ length: 301 }, () => [0.5, 0.5]) }) });
 check("Çok uzun çizgi (301 nokta) reddedilir", r.ok === false);
 
-r = await emit(sA, "stroke:add", { roomId, stroke: stroke({ color: "red" }) });
+r = await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke({ color: "red" }) });
 check("Geçersiz renk reddedilir", r.ok === false);
 
-r = await emit(sA, "stroke:add", { roomId, stroke: stroke({ points: [[5, 5]] }) });
+r = await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke({ points: [[5, 5]] }) });
 check("Sınır dışı koordinat reddedilir", r.ok === false);
 
-r = await emit(sA, "stroke:add", { roomId: "00000000-0000-4000-8000-000000000000", stroke: stroke() });
+r = await emit(sA, "stroke:add", { group: GID, roomId: "00000000-0000-4000-8000-000000000000", stroke: stroke() });
 check("Katılınmamış odaya çizilemez", r.ok === false);
 
 await rest("POST", "/rooms/" + roomId + "/join", { cookie: B.cookie, csrf: B.csrf, body: {} });
@@ -110,7 +111,7 @@ r = await emit(sB, "room:join", { roomId });
 check("Üye olduktan sonra odaya girer, önceki çizimi görür", r.ok === true && r.strokes?.length === 1 && r.users?.length === 2, JSON.stringify(r).slice(0, 200));
 
 let got = waitFor(sB, "stroke:add");
-await emit(sA, "stroke:add", { roomId, stroke: stroke({ color: "#00ff00" }) });
+await emit(sA, "stroke:add", { group: GID, roomId, stroke: stroke({ color: "#00ff00" }) });
 got = await got;
 check("Diğer kullanıcı çizgiyi canlı alır", got && got.color === "#00ff00");
 check("Çizen kişinin kimliği sunucuda atanır", got && got.userId === A.id);
@@ -141,7 +142,7 @@ r = await rest("DELETE", "/rooms/" + roomId, { cookie: A.cookie, csrf: A.csrf })
 check("Oda silme isteği başarılı", r.status === 200, "durum: " + r.status);
 check("Oda silinince içindekilere 'room:closed' gönderilir", (await closed) !== null);
 
-r = await emit(sB, "stroke:add", { roomId, stroke: stroke() });
+r = await emit(sB, "stroke:add", { group: GID, roomId, stroke: stroke() });
 check("Silinen odaya çizilemez", r.ok === false);
 
 sA.close();

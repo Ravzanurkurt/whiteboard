@@ -7,7 +7,7 @@ import type { Room, User } from "./api";
 
 type Pt = [number, number];
 type Tool = "pen" | "eraser";
-type Stroke = { userId: string; tool: Tool; color: string; size: number; points: Pt[] };
+type Stroke = { userId: string; group?: string; tool: Tool; color: string; size: number; points: Pt[] };
 type Peer = { id: string; username: string };
 type Cursor = { username: string; x: number; y: number; t: number };
 
@@ -46,7 +46,7 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
   const socketRef = useRef<Socket | null>(null);
   const strokes = useRef<Stroke[]>([]);
   const dims = useRef({ W: 0, H: 0 });
-  const drawing = useRef<{ buf: Pt[]; fresh: number; last: number } | null>(null);
+  const drawing = useRef<{ buf: Pt[]; fresh: number; last: number; group: string } | null>(null);
   const lastCursor = useRef(0);
   const leaveRef = useRef(onLeave);
   leaveRef.current = onLeave;
@@ -116,6 +116,10 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
       strokes.current = [];
       redraw();
     });
+    socket.on("stroke:remove", (m: { group: string; userId: string }) => {
+      strokes.current = strokes.current.filter((s) => !(s.group === m.group && s.userId === m.userId));
+      redraw();
+    });
     socket.on("presence", (list: Peer[]) => setPeers(list));
     socket.on("cursor:move", (c: { userId: string; username: string; x: number; y: number }) =>
       setCursors((prev) => ({ ...prev, [c.userId]: { username: c.username, x: c.x, y: c.y, t: Date.now() } }))
@@ -139,6 +143,20 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
     };
   }, [room.id, redraw]);
 
+  const undo = () => socketRef.current?.emit("stroke:undo", { roomId: room.id });
+
+  // Ctrl+Z (Mac'te Cmd+Z): son çizimini geri al
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        socketRef.current?.emit("stroke:undo", { roomId: room.id });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [room.id]);
+
   const pos = (e: RPointerEvent): Pt => {
     const r = canvasRef.current!.getBoundingClientRect();
     return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
@@ -149,9 +167,9 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
     const d = drawing.current;
     if (!d || d.fresh === 0) return;
     const chunk = d.buf;
-    const s: Stroke = { userId: user.id, tool, color, size: width, points: chunk };
+    const s: Stroke = { userId: user.id, group: d.group, tool, color, size: width, points: chunk };
     strokes.current.push(s);
-    socketRef.current?.emit("stroke:add", { roomId: room.id, stroke: { tool, color, size: width, points: chunk } });
+    socketRef.current?.emit("stroke:add", { roomId: room.id, group: d.group, stroke: { tool, color, size: width, points: chunk } });
     d.buf = [chunk[chunk.length - 1]];
     d.fresh = 0;
     d.last = performance.now();
@@ -160,7 +178,7 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
   const down = (e: RPointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = pos(e);
-    drawing.current = { buf: [p], fresh: 1, last: performance.now() };
+    drawing.current = { buf: [p], fresh: 1, last: performance.now(), group: crypto.randomUUID() };
     const c = ctx();
     if (c) paint(c, dims.current.W, dims.current.H, { userId: user.id, tool, color, size: width, points: [p] });
   };
@@ -234,6 +252,7 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
         <button className={tool === "eraser" ? "on" : ""} onClick={() => setTool("eraser")}>
           🧽 Silgi
         </button>
+        <button onClick={undo}>↩️ Geri al</button>
         <span className="swatches">
           {COLORS.map((c) => (
             <button
