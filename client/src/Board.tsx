@@ -246,14 +246,21 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
         </div>
       </div>
       <footer className="toolbar">
-        <button className={tool === "pen" ? "on" : ""} onClick={() => setTool("pen")}>
-          ✏️ Kalem
-        </button>
-        <button className={tool === "eraser" ? "on" : ""} onClick={() => setTool("eraser")}>
-          🧽 Silgi
-        </button>
-        <button onClick={undo}>↩️ Geri al</button>
-        <span className="swatches">
+        <div className="group">
+          <button className={"tool" + (tool === "pen" ? " on" : "")} onClick={() => setTool("pen")} title="Kalem">
+            <span aria-hidden>✏️</span>
+            <span className="lbl">Kalem</span>
+          </button>
+          <button className={"tool" + (tool === "eraser" ? " on" : "")} onClick={() => setTool("eraser")} title="Silgi">
+            <span aria-hidden>🧽</span>
+            <span className="lbl">Silgi</span>
+          </button>
+          <button className="tool" onClick={undo} title="Geri al (Ctrl+Z)">
+            <span aria-hidden>↩️</span>
+            <span className="lbl">Geri al</span>
+          </button>
+        </div>
+        <div className="group colors">
           {COLORS.map((c) => (
             <button
               key={c}
@@ -266,13 +273,22 @@ export default function Board({ room, user, onLeave }: { room: Room; user: User;
               }}
             />
           ))}
-          <input type="color" value={color} aria-label="Özel renk" onChange={(e) => { setColor(e.target.value); setTool("pen"); }} />
-        </span>
-        <label className="size">
-          Kalınlık
-          <input type="range" min={2} max={40} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
-        </label>
-        {isOwner && <button onClick={clearBoard}>🗑️ Temizle</button>}
+          <input type="color" value={color} aria-label="Özel renk" title="Özel renk" onChange={(e) => { setColor(e.target.value); setTool("pen"); }} />
+        </div>
+        <div className="group">
+          <label className="size" title="Kalınlık">
+            <span className="brush">
+              <i style={{ width: Math.max(4, width), height: Math.max(4, width), background: tool === "pen" ? color : "#fff" }} />
+            </span>
+            <input type="range" min={2} max={40} value={width} aria-label="Kalınlık" onChange={(e) => setWidth(Number(e.target.value))} />
+          </label>
+          {isOwner && (
+            <button className="tool danger" onClick={clearBoard} title="Tahtayı temizle">
+              <span aria-hidden>🗑️</span>
+              <span className="lbl">Temizle</span>
+            </button>
+          )}
+        </div>
       </footer>
     </div>
   );

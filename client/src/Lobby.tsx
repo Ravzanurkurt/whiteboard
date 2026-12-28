@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api, ApiError } from "./api";
 import type { Room, User } from "./api";
+import InstallButton from "./InstallButton";
+import Logo from "./Logo";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -67,8 +69,10 @@ export default function Lobby({ user, onEnter, onLogout }: { user: User; onEnter
   return (
     <main className="page">
       <header className="top">
-        <h1>Canlı Beyaz Tahta</h1>
-        <span className="muted">@{user.username}</span>
+        <Logo />
+        <span className="grow" />
+        <InstallButton />
+        <span className="chip me">@{user.username}</span>
         <button onClick={onLogout}>Çıkış</button>
       </header>
       {msg && (
@@ -83,8 +87,12 @@ export default function Lobby({ user, onEnter, onLogout }: { user: User; onEnter
           <ul className="rooms">
             {rooms.map((r) => (
               <li key={r.id}>
-                <span className="grow">
+                <span className="avatar" aria-hidden>
+                  {r.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="grow room-name">
                   {r.name} {r.hasPassword && <span title="Parolalı">🔒</span>}
+                  <small className="muted">{r.ownerId === user.id ? "Sahibi sensin" : "Katıldığın oda"}</small>
                 </span>
                 <button className="primary" onClick={() => onEnter(r)}>
                   Aç

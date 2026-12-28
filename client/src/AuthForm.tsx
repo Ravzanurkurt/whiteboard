@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, ApiError } from "./api";
 import type { User } from "./api";
+import InstallButton from "./InstallButton";
+import Logo from "./Logo";
 
 export default function AuthForm({ onAuth }: { onAuth: (u: User, csrf: string) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -29,8 +31,20 @@ export default function AuthForm({ onAuth }: { onAuth: (u: User, csrf: string) =
 
   return (
     <main className="center">
+      <div className="auth-wrap">
+      <section className="hero">
+        <Logo />
+        <h2>Fikirleri birlikte çiz.</h2>
+        <p className="muted">Arkadaşlarınla veya ekibinle aynı tahtada, anlık olarak çalış.</p>
+        <ul className="features">
+          <li><span aria-hidden>⚡</span> Çizimler herkese anında yansır</li>
+          <li><span aria-hidden>🔒</span> Hesaplı giriş, parolalı özel odalar</li>
+          <li><span aria-hidden>📱</span> Telefon ve tablete uygulama gibi kurulur</li>
+        </ul>
+        <InstallButton />
+      </section>
       <form className="card auth" onSubmit={submit}>
-        <h1>Canlı Beyaz Tahta</h1>
+        <h1>{mode === "login" ? "Tekrar hoş geldin" : "Hesap oluştur"}</h1>
         <p className="muted">{mode === "login" ? "Hesabınla giriş yap" : "Yeni hesap oluştur"}</p>
         <label>
           E-posta
@@ -74,6 +88,7 @@ export default function AuthForm({ onAuth }: { onAuth: (u: User, csrf: string) =
           {mode === "login" ? "Hesabın yok mu? Kayıt ol" : "Zaten hesabın var mı? Giriş yap"}
         </button>
       </form>
+      </div>
     </main>
   );
 }
